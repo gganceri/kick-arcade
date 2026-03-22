@@ -1,0 +1,11 @@
+{
+  "appId": "com.kickarcade.game",
+  "appName": "Patada Arcade",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

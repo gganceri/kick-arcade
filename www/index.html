@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Patada Arcade</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #1a1a2e; }
+    canvas { display: block; margin: 0 auto; touch-action: none; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+</head>
+<body>
+<script>
+// ============================================================
+// PATADA ARCADE - Juego completo
+// Stack: Phaser 3 + assets procedurales
+// ============================================================
+
+// --- CONSTANTES GLOBALES ---
+const W = 480;
+const H = 854;
+const COLORS = {
+  bg: 0x1a1a2e,
+  sky: 0x16213e,
+  accent: 0xe94560,
+  gold: 0xf5c518,
+  green: 0x00b894,
+  white: 0xffffff,
+  dark: 0x0f3460,
+  red: 0xff6b6b,
+  purple: 0xa855f7,
+  orange: 0xf97316,
+  cyan: 0x06b6d4,
+};
+
+// --- STORAGE UTIL ---
+const Storage = {
+  getHighScore() { return parseInt(localStorage.getItem('ka_highscore') || '0'); },
+  setHighScore(s) { localStorage.setItem('ka_highscore', String(s)); },
+  getSkin() { return localStorage.getItem('ka_skin') || 'default'; },
+  setSkin(s) { localStorage.setItem('ka_skin', s); },
+  getCoins() { return parseInt(localStorage.getItem('ka_coins') || '0'); },
+  setCoins(c) { localStorage.setItem('ka_coins', String(c)); },
+  getUnlocked() { return JSON.parse(localStorage.getItem('ka_unlocked') || '["default"]'); },
+  unlock(skin) {
+    const u = this.getUnlocked();
+    if (!u.includes(skin)) { u.push(skin); localStorage.setItem('ka_unlocked', JSON.stringify(u)); }
+  }
+};
+
+const SKINS = [
+  { id: 'default', name: 'Clasico', color: 0xe94560, cost: 0 },
+  { id: 'golden', name: 'Dorado', color: 0xf5c518, cost: 500 },
+  { id: 'neon', name: 'Neon', color: 0x06b6d4, cost: 1000 },
+  { id: 'toxic', name: 'Toxico', color: 0x00b894, cost: 1500 },
+  { id: 'lava', name: 'Lava', color: 0xf97316, cost: 2500 },
+  { id: 'cosmic', name: 'Cosmico', color: 0xa855f7, cost: 5000 },
+];
+
+// ============================================================
+// SCENE: BOOT — genera texturas procedurales
+// ============================================================
+class BootScene extends Phaser.Scene {
+  constructor() { super('Boot'); }
+
+  create() {
+    // --- Generar texturas procedurales ---
+    this.generateTextures();
+    this.scene.start('Intro');
+  }
+
+  generateTextures() {
+    const g = this.make.graphics({ add: false });
+
+    // Particula
+    g.clear(); g.fillStyle(0xffffff);
+    g.fillCircle(8, 8, 8);
+    g.generateTexture('particle', 16, 16); g.clear();
+
+    // Target normal (circulo con diana)
+    g.clear();
+    g.fillStyle(0xe94560); g.fillCircle(40, 40, 40);
+    g.fillStyle(0xffffff); g.fillCircle(40, 40, 28);
+    g.fillStyle(0xe94560); g.fillCircle(40, 40, 16);
+    g.fillStyle(0xffffff); g.fillCircle(40, 40, 6);
+    g.generateTexture('target', 80, 80); g.clear();
+
+    // Target rapido (mas chico, azul)
+    g.clear();
+    g.fillStyle(0x06b6d4); g.fillCircle(25, 25, 25);
+    g.fillStyle(0xffffff); g.fillCircle(25, 25, 16);
+    g.fillStyle(0x06b6d4); g.fillCircle(25, 25, 8);
+    g.generateTexture('target_fast', 50, 50); g.clear();
+
+    // Target bonus (estrella dorada - simplificada como circulo dorado)
+    g.clear();
+    g.fillStyle(0xf5c518); g.fillCircle(30, 30, 30);
+    g.fillStyle(0xffffff); g.fillCircle(30, 30, 18);
+    g.fillStyle(0xf5c518); g.fillCircle(30, 30, 8);
+    g.generateTexture('target_bonus', 60, 60); g.clear();
+
+    // Target falso (rojo con X)
+    g.clear();
+    g.fillStyle(0xff0000, 0.8); g.fillCircle(35, 35, 35);
+    g.lineStyle(6, 0xffffff);
+    g.lineBetween(15, 15, 55, 55);
+    g.lineBetween(55, 15, 15, 55);
+    g.generateTexture('target_fake', 70, 70); g.clear();
+
+    // Boton
+    g.clear();
+    g.fillStyle(0xe94560); g.fillRoundedRect(0, 0, 260, 70, 20);
+    g.generateTexture('btn', 260, 70); g.clear();
+
+    g.clear();
+    g.fillStyle(0x0f3460); g.fillRoundedRect(0, 0, 260, 70, 20);
+    g.generateTexture('btn_dark', 260, 70); g.clear();
+
+    // Crosshair (mira)
+    g.clear();
+    g.lineStyle(3, 0xffffff, 0.9);
+    g.strokeCircle(30, 30, 20);
+    g.lineBetween(30, 5, 30, 55);
+    g.lineBetween(5, 30, 55, 30);
+    g.generateTexture('crosshair', 60, 60); g.clear();
+
+    // Personaje cartoon (cuerpo simple)
+    g.clear();
+    // Cuerpo
+    g.fillStyle(0x3498db); g.fillRoundedRect(15, 40, 50, 60, 10);
+    // Cabeza
+    g.fillStyle(0xfdbcb4); g.fillCircle(40, 28, 22);
+    // Ojos
+    g.fillStyle(0xffffff); g.fillCircle(33, 24, 6); g.fillCircle(47, 24, 6);
+    g.fillStyle(0x000000); g.fillCircle(34, 25, 3); g.fillCircle(48, 25, 3);
+    // Pelo
+    g.fillStyle(0xf5c518); g.fillRoundedRect(20, 8, 40, 14, 6);
+    // Corbata
+    g.fillStyle(0xe94560);
+    g.fillTriangle(40, 45, 34, 70, 46, 70);
+    // Piernas
+    g.fillStyle(0x2c3e50);
+    g.fillRoundedRect(20, 95, 16, 30, 4);
+    g.fillRoundedRect(44, 95, 16, 30, 4);
+    // Zapatos
+    g.fillStyle(0x1a1a2e);
+    g.fillRoundedRect(17, 120, 22, 10, 4);
+    g.fillRoundedRect(41, 120, 22, 10, 4);
+    g.generateTexture('character', 80, 135); g.clear();
+
+    // Bota (para la patada)
+    g.clear();
+    g.fillStyle(0x8B4513);
+    g.fillRoundedRect(0, 5, 55, 30, 8);
+    g.fillRoundedRect(35, 0, 25, 40, 6);
+    g.generateTexture('boot', 60, 40); g.clear();
+
+    // Powerup icons
+    g.clear();
+    g.fillStyle(0x06b6d4); g.fillCircle(20, 20, 20);
+    g.fillStyle(0xffffff);
+    g.fillTriangle(15, 12, 15, 28, 28, 20); // play = slow motion icon
+    g.generateTexture('pu_slow', 40, 40); g.clear();
+
+    g.clear();
+    g.fillStyle(0xf5c518); g.fillCircle(20, 20, 20);
+    g.fillStyle(0xffffff);
+    g.fillRect(14, 14, 12, 12);
+    g.generateTexture('pu_precision', 40, 40); g.clear();
+
+    g.clear();
+    g.fillStyle(0x00b894); g.fillCircle(20, 20, 20);
+    g.fillStyle(0xffffff);
+    g.fillTriangle(20, 8, 10, 28, 30, 28);
+    g.generateTexture('pu_multi', 40, 40); g.clear();
+
+    g.destroy();
+  }
+}
+
+// ============================================================
+// SCENE: INTRO — patada animada (2-3 seg)
+// ============================================================
+class IntroScene extends Phaser.Scene {
+  constructor() { super('Intro'); }
+
+  create() {
+    this.cameras.main.setBackgroundColor(COLORS.sky);
+
+    // Suelo
+    const floor = this.add.rectangle(W/2, H - 60, W, 120, 0x2d6a4f);
+
+    // Personaje (centro)
+    const char = this.add.image(W/2, H - 155, 'character').setScale(2).setOrigin(0.5, 1);
+
+    // Texto intro
+    const txt = this.add.text(W/2, 120, 'PATADA\nARCADE', {
+      fontSize: '56px', fontFamily: 'Arial Black, Arial', fill: '#f5c518',
+      align: 'center', stroke: '#000', strokeThickness: 6
+    }).setOrigin(0.5);
+
+    // Bota viene del lado izquierdo
+    const boot = this.add.image(-60, H - 180, 'boot').setScale(2.5);
+
+    // Animacion: bota vuela y patea
+    this.tweens.add({
+      targets: boot, x: W/2 - 50, duration: 400, ease: 'Quad.easeIn',
+      onComplete: () => {
+        // Impacto!
+        this.cameras.main.shake(300, 0.02);
+
+        // Personaje sale volando
+        this.tweens.add({
+          targets: char, x: W + 100, y: H - 300, angle: 360,
+          duration: 800, ease: 'Quad.easeOut'
+        });
+
+        // Particulas de impacto
+        const particles = this.add.particles(W/2 - 30, H - 180, 'particle', {
+          speed: { min: 100, max: 300 },
+          angle: { min: 200, max: 340 },
+          scale: { start: 1.5, end: 0 },
+          tint: [0xf5c518, 0xe94560, 0xffffff],
+          lifespan: 600,
+          quantity: 20,
+          emitting: false
+        });
+        particles.explode(25);
+
+        // Sonido de impacto (sintetizado)
+        this.playKickSound();
+
+        // Texto BOOM
+        const boom = this.add.text(W/2, H/2, 'BOOM!', {
+          fontSize: '80px', fontFamily: 'Arial Black', fill: '#e94560',
+          stroke: '#000', strokeThickness: 8
+        }).setOrigin(0.5).setScale(0);
+
+        this.tweens.add({
+          targets: boom, scale: 1.2, duration: 200, ease: 'Back.easeOut',
+          yoyo: true, hold: 300,
+          onComplete: () => {
+            // Fade y pasar al menu
+            this.cameras.main.fadeOut(400, 0, 0, 0);
+            this.time.delayedCall(500, () => this.scene.start('Menu'));
+          }
+        });
+      }
+    });
+
+    // Skip con tap
+    this.input.once('pointerdown', () => {
+      this.scene.start('Menu');
+    });
+  }
+
+  playKickSound() {
+    if (!this.sound.context) return;
+    try {
+      const ctx = this.sound.context;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.frequency.setValueAtTime(150, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(40, ctx.currentTime + 0.2);
+      gain.gain.setValueAtTime(0.5, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + 0.3);
+    } catch(e) {}
+  }
+}
+
+// ============================================================
+// SCENE: MENU
+// ============================================================
+class MenuScene extends Phaser.Scene {
+  constructor() { super('Menu'); }
+
+  create() {
+    this.cameras.main.setBackgroundColor(COLORS.bg);
+    this.cameras.main.fadeIn(300);
+
+    // Fondo decorativo — circulos flotantes
+    for (let i = 0; i < 15; i++) {
+      const c = this.add.circle(
+        Phaser.Math.Between(0, W), Phaser.Math.Between(0, H),
+        Phaser.Math.Between(20, 60), COLORS.dark, 0.3
+      );
+      this.tweens.add({
+        targets: c, y: c.y - 40, duration: Phaser.Math.Between(2000, 4000),
+        yoyo: true, repeat: -1, ease: 'Sine.easeInOut'
+      });
+    }
+
+    // Titulo
+    const title = this.add.text(W/2, 140, 'PATADA\nARCADE', {
+      fontSize: '64px', fontFamily: 'Arial Black, Arial',
+      fill: '#f5c518', align: 'center', stroke: '#1a1a2e', strokeThickness: 8
+    }).setOrigin(0.5);
+
+    this.tweens.add({
+      targets: title, scale: 1.05, duration: 1200,
+      yoyo: true, repeat: -1, ease: 'Sine.easeInOut'
+    });
+
+    // High Score
+    const hs = Storage.getHighScore();
+    this.add.text(W/2, 240, `RECORD: ${hs}`, {
+      fontSize: '22px', fontFamily: 'Arial', fill: '#06b6d4'
+    }).setOrigin(0.5);
+
+    // Monedas
+    this.add.text(W/2, 275, `MONEDAS: ${Storage.getCoins()}`, {
+      fontSize: '18px', fontFamily: 'Arial', fill: '#f5c518'
+    }).setOrigin(0.5);
+
+    // Boton JUGAR
+    this.createButton(W/2, 380, 'JUGAR', 'btn', () => {
+      this.cameras.main.fadeOut(200);
+      this.time.delayedCall(250, () => this.scene.start('Game'));
+    });
+
+    // Boton SKINS
+    this.createButton(W/2, 470, 'SKINS', 'btn_dark', () => {
+      this.scene.start('Shop');
+    });
+
+    // Boton COMO JUGAR
+    this.createButton(W/2, 560, 'COMO JUGAR', 'btn_dark', () => {
+      this.scene.start('HowTo');
+    });
+
+    // Version
+    this.add.text(W/2, H - 30, 'v1.0 — Patada Arcade', {
+      fontSize: '12px', fontFamily: 'Arial', fill: '#555'
+    }).setOrigin(0.5);
+  }
+
+  createButton(x, y, label, texture, callback) {
+    const btn = this.add.image(x, y, texture).setInteractive({ useHandCursor: true });
+    const txt = this.add.text(x, y, label, {
+      fontSize: '28px', fontFamily: 'Arial Black', fill: '#fff',
+      stroke: '#000', strokeThickness: 3
+    }).setOrigin(0.5);
+
+    btn.on('pointerover', () => btn.setScale(1.05));
+    btn.on('pointerout', () => btn.setScale(1));
+    btn.on('pointerdown', () => {
+      btn.setScale(0.95);
+      this.playTapSound();
+      this.time.delayedCall(100, callback);
+    });
+    return btn;
+  }
+
+  playTapSound() {
+    try {
+      const ctx = this.sound.context;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(800, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(1200, ctx.currentTime + 0.05);
+      gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.1);
+      osc.start(ctx.currentTime); osc.stop(ctx.currentTime + 0.1);
+    } catch(e) {}
+  }
+}
+
+// ============================================================
+// SCENE: HOW TO PLAY
+// ============================================================
+class HowToScene extends Phaser.Scene {
+  constructor() { super('HowTo'); }
+
+  create() {
+    this.cameras.main.setBackgroundColor(COLORS.bg);
+
+    this.add.text(W/2, 60, 'COMO JUGAR', {
+      fontSize: '36px', fontFamily: 'Arial Black', fill: '#f5c518',
+      stroke: '#000', strokeThickness: 4
+    }).setOrigin(0.5);
+
+    const instructions = [
+      '  Toca los OBJETIVOS para sumar puntos',
+      '',
+      '  ROJO = Normal (+100 pts)',
+      '  AZUL = Rapido (+250 pts)',
+      '  DORADO = Bonus (+500 pts)',
+      '  ROJO con X = Falso (-300 pts!)',
+      '',
+      '  COMBOS: aciertos seguidos',
+      '  dan multiplicador x2, x3, x4...',
+      '',
+      '  POWER-UPS:',
+      '  Azul = Camara Lenta',
+      '  Dorado = Precision Perfecta',
+      '  Verde = Puntos x3',
+      '',
+      '  Ganas monedas para comprar skins',
+      '  3 vidas — no toques los falsos!'
+    ];
+
+    this.add.text(W/2, 120, instructions.join('\n'), {
+      fontSize: '18px', fontFamily: 'Arial', fill: '#fff',
+      lineSpacing: 6, align: 'left'
+    }).setOrigin(0.5, 0);
+
+    this.createButton(W/2, H - 80, 'VOLVER', 'btn', () => this.scene.start('Menu'));
+  }
+
+  createButton(x, y, label, texture, cb) {
+    const btn = this.add.image(x, y, texture).setInteractive({ useHandCursor: true });
+    this.add.text(x, y, label, {
+      fontSize: '28px', fontFamily: 'Arial Black', fill: '#fff',
+      stroke: '#000', strokeThickness: 3
+    }).setOrigin(0.5);
+    btn.on('pointerdown', cb);
+  }
+}
+
+// ============================================================
+// SCENE: SHOP (skins)
+// ============================================================
+class ShopScene extends Phaser.Scene {
+  constructor() { super('Shop'); }
+
+  create() {
+    this.cameras.main.setBackgroundColor(COLORS.bg);
+
+    this.add.text(W/2, 50, 'SKINS', {
+      fontSize: '40px', fontFamily: 'Arial Black', fill: '#f5c518',
+      stroke: '#000', strokeThickness: 4
+    }).setOrigin(0.5);
+
+    this.coinsTxt = this.add.text(W/2, 95, `Monedas: ${Storage.getCoins()}`, {
+      fontSize: '20px', fontFamily: 'Arial', fill: '#f5c518'
+    }).setOrigin(0.5);
+
+    const unlocked = Storage.getUnlocked();
+    const current = Storage.getSkin();
+
+    SKINS.forEach((skin, i) => {
+      const y = 150 + i * 95;
+      const isUnlocked = unlocked.includes(skin.id);
+      const isCurrent = skin.id === current;
+
+      // Preview circle
+      this.add.circle(60, y + 20, 25, skin.color);
+
+      // Name
+      this.add.text(110, y + 5, skin.name, {
+        fontSize: '22px', fontFamily: 'Arial Black', fill: '#fff'
+      });
+
+      if (isCurrent) {
+        this.add.text(110, y + 30, 'EQUIPADO', {
+          fontSize: '14px', fontFamily: 'Arial', fill: '#00b894'
+        });
+      } else if (isUnlocked) {
+        const btn = this.add.text(380, y + 15, 'USAR', {
+          fontSize: '18px', fontFamily: 'Arial Black', fill: '#06b6d4',
+          backgroundColor: '#0f3460', padding: { x: 12, y: 6 }
+        }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+        btn.on('pointerdown', () => {
+          Storage.setSkin(skin.id);
+          this.scene.restart();
+        });
+      } else {
+        const coins = Storage.getCoins();
+        const canBuy = coins >= skin.cost;
+        const btn = this.add.text(380, y + 15, `${skin.cost}`, {
+          fontSize: '18px', fontFamily: 'Arial Black',
+          fill: canBuy ? '#f5c518' : '#666',
+          backgroundColor: '#0f3460', padding: { x: 12, y: 6 }
+        }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+
+        if (canBuy) {
+          btn.on('pointerdown', () => {
+            Storage.setCoins(coins - skin.cost);
+            Storage.unlock(skin.id);
+            Storage.setSkin(skin.id);
+            this.scene.restart();
+          });
+        }
+      }
+    });
+
+    // Volver
+    const back = this.add.text(W/2, H - 60, 'VOLVER', {
+      fontSize: '28px', fontFamily: 'Arial Black', fill: '#fff',
+      backgroundColor: '#e94560', padding: { x: 30, y: 12 }
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    back.on('pointerdown', () => this.scene.start('Menu'));
+  }
+}
+
+// ============================================================
+// SCENE: GAME — gameplay principal
+// ============================================================
+class GameScene extends Phaser.Scene {
+  constructor() { super('Game'); }
+
+  create() {
+    this.cameras.main.setBackgroundColor(COLORS.sky);
+    this.cameras.main.fadeIn(200);
+
+    // Estado del juego
+    this.score = 0;
+    this.combo = 0;
+    this.maxCombo = 0;
+    this.lives = 3;
+    this.level = 1;
+    this.targetsHit = 0;
+    this.targetsMissed = 0;
+    this.gameOver = false;
+    this.isPaused = false;
+
+    // Power-up states
+    this.slowActive = false;
+    this.precisionActive = false;
+    this.multiActive = false;
+
+    // Skin color
+    const skinId = Storage.getSkin();
+    const skin = SKINS.find(s => s.id === skinId) || SKINS[0];
+    this.skinColor = skin.color;
+
+    // Grupos
+    this.targets = this.add.group();
+    this.powerups = this.add.group();
+
+    // --- HUD ---
+    this.scoreTxt = this.add.text(20, 20, '0', {
+      fontSize: '36px', fontFamily: 'Arial Black', fill: '#fff',
+      stroke: '#000', strokeThickness: 4
+    }).setDepth(100);
+
+    this.comboTxt = this.add.text(W/2, 20, '', {
+      fontSize: '24px', fontFamily: 'Arial Black', fill: '#f5c518',
+      stroke: '#000', strokeThickness: 3
+    }).setOrigin(0.5, 0).setDepth(100);
+
+    this.levelTxt = this.add.text(W - 20, 20, 'NIVEL 1', {
+      fontSize: '20px', fontFamily: 'Arial', fill: '#06b6d4'
+    }).setOrigin(1, 0).setDepth(100);
+
+    // Vidas (corazones)
+    this.hearts = [];
+    for (let i = 0; i < 3; i++) {
+      const h = this.add.text(W - 30 - i * 35, 50, '\u2764', {
+        fontSize: '28px', fill: '#e94560'
+      }).setOrigin(0.5).setDepth(100);
+      this.hearts.push(h);
+    }
+
+    // Power-up indicator
+    this.puIndicator = this.add.text(W/2, 80, '', {
+      fontSize: '18px', fontFamily: 'Arial Black', fill: '#06b6d4',
+      stroke: '#000', strokeThickness: 2
+    }).setOrigin(0.5).setDepth(100);
+
+    // Crosshair (sigue el touch/mouse)
+    this.crosshair = this.add.image(W/2, H/2, 'crosshair')
+      .setDepth(99).setAlpha(0.7).setTint(this.skinColor);
+
+    // --- INPUT ---
+    this.input.on('pointermove', (p) => {
+      this.crosshair.setPosition(p.x, p.y);
+    });
+
+    this.input.on('pointerdown', (p) => {
+      if (this.gameOver) return;
+      this.handleTap(p.x, p.y);
+    });
+
+    // --- SPAWN TIMERS ---
+    this.spawnTimer = this.time.addEvent({
+      delay: 1200,
+      callback: this.spawnTarget,
+      callbackScope: this,
+      loop: true
+    });
+
+    this.puTimer = this.time.addEvent({
+      delay: 8000,
+      callback: this.spawnPowerUp,
+      callbackScope: this,
+      loop: true
+    });
+
+    // Level up cada 15 aciertos
+    this.levelThreshold = 15;
+
+    // Musica de fondo (procedural beat)
+    this.startBGMusic();
+  }
+
+  // --- SPAWN TARGETS ---
+  spawnTarget() {
+    if (this.gameOver) return;
+
+    const types = this.getTargetTypes();
+    const count = Math.min(1 + Math.floor(this.level / 3), 4);
+
+    for (let i = 0; i < count; i++) {
+      this.time.delayedCall(i * 200, () => {
+        const type = Phaser.Math.RND.pick(types);
+        this.createTarget(type);
+      });
+    }
+  }
+
+  getTargetTypes() {
+    const types = ['normal', 'normal', 'normal'];
+    if (this.level >= 2) types.push('fast', 'fast');
+    if (this.level >= 3) types.push('fake');
+    if (this.level >= 4) types.push('bonus');
+    if (this.level >= 5) types.push('fake', 'fast');
+    return types;
+  }
+
+  createTarget(type) {
+    let texture, points, speed, scale;
+
+    switch(type) {
+      case 'fast':
+        texture = 'target_fast'; points = 250; speed = Phaser.Math.Between(180, 280); scale = 0.9; break;
+      case 'bonus':
+        texture = 'target_bonus'; points = 500; speed = Phaser.Math.Between(120, 200); scale = 0.85; break;
+      case 'fake':
+        texture = 'target_fake'; points = -300; speed = Phaser.Math.Between(80, 160); scale = 1; break;
+      default:
+        texture = 'target'; points = 100; speed = Phaser.Math.Between(80, 160); scale = 1; break;
+    }
+
+    // Ajustar velocidad por nivel
+    speed += this.level * 12;
+    if (this.slowActive) speed *= 0.4;
+
+    // Posicion y direccion aleatoria
+    const side = Phaser.Math.Between(0, 3);
+    let x, y, vx, vy;
+
+    switch(side) {
+      case 0: // izquierda
+        x = -40; y = Phaser.Math.Between(100, H - 200);
+        vx = speed; vy = Phaser.Math.Between(-60, 60); break;
+      case 1: // derecha
+        x = W + 40; y = Phaser.Math.Between(100, H - 200);
+        vx = -speed; vy = Phaser.Math.Between(-60, 60); break;
+      case 2: // arriba
+        x = Phaser.Math.Between(60, W - 60); y = -40;
+        vx = Phaser.Math.Between(-80, 80); vy = speed; break;
+      case 3: // abajo
+        x = Phaser.Math.Between(60, W - 60); y = H + 40;
+        vx = Phaser.Math.Between(-80, 80); vy = -speed; break;
+    }
+
+    const target = this.add.image(x, y, texture).setScale(scale).setInteractive();
+    target.setData('type', type);
+    target.setData('points', points);
+    target.setData('vx', vx);
+    target.setData('vy', vy);
+    target.setData('alive', true);
+
+    // Entrada con scale bounce
+    target.setScale(0);
+    this.tweens.add({ targets: target, scale: scale, duration: 200, ease: 'Back.easeOut' });
+
+    // Rotacion suave
+    this.tweens.add({
+      targets: target, angle: Phaser.Math.Between(-15, 15),
+      duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut'
+    });
+
+    this.targets.add(target);
+
+    // Auto-destruir si sale de pantalla (con delay)
+    this.time.delayedCall(6000, () => {
+      if (target.getData('alive')) {
+        target.setData('alive', false);
+        if (type !== 'fake') {
+          this.targetsMissed++;
+        }
+        target.destroy();
+      }
+    });
+  }
+
+  // --- SPAWN POWER-UPS ---
+  spawnPowerUp() {
+    if (this.gameOver) return;
+    const types = ['slow', 'precision', 'multi'];
+    const type = Phaser.Math.RND.pick(types);
+    const textures = { slow: 'pu_slow', precision: 'pu_precision', multi: 'pu_multi' };
+
+    const x = Phaser.Math.Between(60, W - 60);
+    const pu = this.add.image(x, -30, textures[type]).setScale(1.2).setInteractive();
+    pu.setData('puType', type);
+
+    // Cae lentamente
+    this.tweens.add({
+      targets: pu, y: H + 40, duration: 5000, ease: 'Linear',
+      onComplete: () => pu.destroy()
+    });
+
+    // Pulso
+    this.tweens.add({
+      targets: pu, scale: 1.5, duration: 400,
+      yoyo: true, repeat: -1, ease: 'Sine.easeInOut'
+    });
+
+    this.powerups.add(pu);
+  }
+
+  // --- HANDLE TAP ---
+  handleTap(px, py) {
+    // Ripple visual
+    this.showTapRipple(px, py);
+
+    // Check power-ups first
+    let hitPU = false;
+    this.powerups.getChildren().forEach(pu => {
+      if (!pu.active) return;
+      const dist = Phaser.Math.Distance.Between(px, py, pu.x, pu.y);
+      if (dist < 40) {
+        this.activatePowerUp(pu.getData('puType'));
+        this.showParticles(pu.x, pu.y, 0x06b6d4);
+        pu.destroy();
+        hitPU = true;
+      }
+    });
+    if (hitPU) return;
+
+    // Check targets (precision mode = bigger hitbox)
+    const hitRadius = this.precisionActive ? 80 : 50;
+    let hitAny = false;
+
+    // Sort by distance to tap — hit closest first
+    const sorted = this.targets.getChildren()
+      .filter(t => t.active && t.getData('alive'))
+      .sort((a, b) => {
+        const da = Phaser.Math.Distance.Between(px, py, a.x, a.y);
+        const db = Phaser.Math.Distance.Between(px, py, b.x, b.y);
+        return da - db;
+      });
+
+    for (const target of sorted) {
+      const dist = Phaser.Math.Distance.Between(px, py, target.x, target.y);
+      if (dist < hitRadius) {
+        this.hitTarget(target);
+        hitAny = true;
+        break; // Solo uno por tap
+      }
+    }
+
+    if (!hitAny) {
+      // Miss — romper combo
+      if (this.combo > 0) {
+        this.combo = 0;
+        this.comboTxt.setText('');
+      }
+      this.playMissSound();
+    }
+  }
+
+  // --- HIT TARGET ---
+  hitTarget(target) {
+    const type = target.getData('type');
+    const basePoints = target.getData('points');
+    target.setData('alive', false);
+
+    if (type === 'fake') {
+      // Penalizacion
+      this.score = Math.max(0, this.score + basePoints);
+      this.combo = 0;
+      this.comboTxt.setText('');
+      this.lives--;
+
+      // Feedback negativo
+      this.cameras.main.shake(200, 0.015);
+      this.cameras.main.flash(200, 255, 0, 0, false, null, 0.3);
+      this.showFloatingText(target.x, target.y, `${basePoints}`, '#ff0000');
+      this.showParticles(target.x, target.y, 0xff0000);
+      this.playHitSound(false);
+
+      // Actualizar vidas
+      if (this.lives >= 0 && this.lives < this.hearts.length) {
+        this.tweens.add({
+          targets: this.hearts[this.lives], scale: 2, alpha: 0,
+          duration: 300, ease: 'Quad.easeOut'
+        });
+      }
+
+      if (this.lives <= 0) {
+        this.endGame();
+      }
+    } else {
+      // Acierto
+      this.combo++;
+      this.targetsHit++;
+      if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+
+      const multiplier = Math.min(Math.floor(this.combo / 3) + 1, 8);
+      let points = basePoints * multiplier;
+      if (this.multiActive) points *= 3;
+
+      this.score += points;
+
+      // Feedback positivo
+      const color = type === 'bonus' ? '#f5c518' : type === 'fast' ? '#06b6d4' : '#00b894';
+      this.showFloatingText(target.x, target.y, `+${points}`, color);
+      this.showParticles(target.x, target.y, type === 'bonus' ? 0xf5c518 : this.skinColor);
+      this.playHitSound(true);
+
+      if (this.combo >= 3) {
+        this.comboTxt.setText(`COMBO x${multiplier}!`);
+        if (this.combo % 5 === 0) {
+          this.cameras.main.shake(100, 0.008);
+        }
+      }
+
+      // Level up
+      if (this.targetsHit >= this.levelThreshold) {
+        this.levelUp();
+      }
+    }
+
+    // Destruir target con animacion
+    this.tweens.add({
+      targets: target, scale: 0, alpha: 0, duration: 150,
+      ease: 'Quad.easeIn', onComplete: () => target.destroy()
+    });
+
+    this.scoreTxt.setText(String(this.score));
+  }
+
+  // --- LEVEL UP ---
+  levelUp() {
+    this.level++;
+    this.levelThreshold += 15 + this.level * 3;
+    this.levelTxt.setText(`NIVEL ${this.level}`);
+
+    // Speed up spawns
+    if (this.spawnTimer.delay > 400) {
+      this.spawnTimer.delay = Math.max(400, 1200 - this.level * 80);
+    }
+
+    // Banner
+    const banner = this.add.text(W/2, H/2, `NIVEL ${this.level}!`, {
+      fontSize: '52px', fontFamily: 'Arial Black', fill: '#f5c518',
+      stroke: '#000', strokeThickness: 6
+    }).setOrigin(0.5).setDepth(101).setScale(0);
+
+    this.tweens.add({
+      targets: banner, scale: 1.2, duration: 300, ease: 'Back.easeOut',
+      hold: 500, onComplete: () => {
+        this.tweens.add({
+          targets: banner, alpha: 0, y: H/2 - 60, duration: 300,
+          onComplete: () => banner.destroy()
+        });
+      }
+    });
+
+    this.cameras.main.flash(200, 245, 197, 24, false, null, 0.2);
+  }
+
+  // --- POWER-UPS ---
+  activatePowerUp(type) {
+    const duration = 5000;
+
+    switch(type) {
+      case 'slow':
+        this.slowActive = true;
+        this.puIndicator.setText('CAMARA LENTA').setColor('#06b6d4');
+        this.time.delayedCall(duration, () => { this.slowActive = false; this.puIndicator.setText(''); });
+        break;
+      case 'precision':
+        this.precisionActive = true;
+        this.puIndicator.setText('PRECISION PERFECTA').setColor('#f5c518');
+        this.crosshair.setScale(1.8);
+        this.time.delayedCall(duration, () => {
+          this.precisionActive = false; this.puIndicator.setText('');
+          this.crosshair.setScale(1);
+        });
+        break;
+      case 'multi':
+        this.multiActive = true;
+        this.puIndicator.setText('PUNTOS x3').setColor('#00b894');
+        this.time.delayedCall(duration, () => { this.multiActive = false; this.puIndicator.setText(''); });
+        break;
+    }
+
+    this.playPowerUpSound();
+  }
+
+  // --- VISUALS ---
+  showFloatingText(x, y, text, color) {
+    const txt = this.add.text(x, y, text, {
+      fontSize: '32px', fontFamily: 'Arial Black', fill: color,
+      stroke: '#000', strokeThickness: 4
+    }).setOrigin(0.5).setDepth(90);
+
+    this.tweens.add({
+      targets: txt, y: y - 80, alpha: 0, scale: 1.5,
+      duration: 600, ease: 'Quad.easeOut',
+      onComplete: () => txt.destroy()
+    });
+  }
+
+  showParticles(x, y, tint) {
+    const p = this.add.particles(x, y, 'particle', {
+      speed: { min: 80, max: 250 },
+      scale: { start: 1, end: 0 },
+      tint: [tint, 0xffffff],
+      lifespan: 400,
+      quantity: 12,
+      emitting: false
+    });
+    p.explode(12);
+    this.time.delayedCall(500, () => p.destroy());
+  }
+
+  showTapRipple(x, y) {
+    const circle = this.add.circle(x, y, 10, this.skinColor, 0.4).setDepth(80);
+    this.tweens.add({
+      targets: circle, radius: 40, alpha: 0, duration: 250,
+      onUpdate: () => { circle.setRadius(circle.radius || 10); },
+      onComplete: () => circle.destroy()
+    });
+    // Simpler ripple with scale
+    const c2 = this.add.circle(x, y, 5, 0xffffff, 0.6).setDepth(80);
+    this.tweens.add({
+      targets: c2, scale: 6, alpha: 0, duration: 300,
+      onComplete: () => c2.destroy()
+    });
+  }
+
+  // --- SOUNDS (Web Audio API sintetizado) ---
+  playHitSound(success) {
+    try {
+      const ctx = this.sound.context;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      if (success) {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(600, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(1200, ctx.currentTime + 0.08);
+        gain.gain.setValueAtTime(0.2, ctx.currentTime);
+      } else {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(300, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(100, ctx.currentTime + 0.15);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      }
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.15);
+      osc.start(ctx.currentTime); osc.stop(ctx.currentTime + 0.15);
+    } catch(e) {}
+  }
+
+  playMissSound() {
+    try {
+      const ctx = this.sound.context;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(200, ctx.currentTime);
+      gain.gain.setValueAtTime(0.05, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.08);
+      osc.start(ctx.currentTime); osc.stop(ctx.currentTime + 0.08);
+    } catch(e) {}
+  }
+
+  playPowerUpSound() {
+    try {
+      const ctx = this.sound.context;
+      const now = ctx.currentTime;
+      [400, 600, 800, 1000].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.06);
+        gain.gain.setValueAtTime(0.1, now + i * 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + i * 0.06 + 0.1);
+        osc.start(now + i * 0.06);
+        osc.stop(now + i * 0.06 + 0.1);
+      });
+    } catch(e) {}
+  }
+
+  startBGMusic() {
+    // Simple procedural beat loop
+    this.bgMusicInterval = setInterval(() => {
+      if (this.gameOver) { clearInterval(this.bgMusicInterval); return; }
+      try {
+        const ctx = this.sound.context;
+        if (!ctx || ctx.state === 'suspended') return;
+        const now = ctx.currentTime;
+        // Kick
+        const osc1 = ctx.createOscillator();
+        const g1 = ctx.createGain();
+        osc1.connect(g1); g1.connect(ctx.destination);
+        osc1.frequency.setValueAtTime(80, now);
+        osc1.frequency.exponentialRampToValueAtTime(30, now + 0.1);
+        g1.gain.setValueAtTime(0.12, now);
+        g1.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+        osc1.start(now); osc1.stop(now + 0.15);
+
+        // Hi-hat
+        const bufferSize = ctx.sampleRate * 0.03;
+        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+        const noise = ctx.createBufferSource();
+        noise.buffer = buffer;
+        const gn = ctx.createGain();
+        noise.connect(gn); gn.connect(ctx.destination);
+        gn.gain.setValueAtTime(0.04, now + 0.15);
+        gn.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        noise.start(now + 0.15); noise.stop(now + 0.25);
+      } catch(e) {}
+    }, 500);
+  }
+
+  // --- UPDATE LOOP ---
+  update(time, delta) {
+    if (this.gameOver) return;
+
+    // Mover targets
+    this.targets.getChildren().forEach(t => {
+      if (!t.active || !t.getData('alive')) return;
+      const factor = this.slowActive ? 0.4 : 1;
+      t.x += t.getData('vx') * (delta / 1000) * factor;
+      t.y += t.getData('vy') * (delta / 1000) * factor;
+    });
+  }
+
+  // --- GAME OVER ---
+  endGame() {
+    this.gameOver = true;
+    if (this.bgMusicInterval) clearInterval(this.bgMusicInterval);
+
+    // Monedas ganadas (1 por cada 100 puntos)
+    const coinsEarned = Math.floor(this.score / 100);
+    Storage.setCoins(Storage.getCoins() + coinsEarned);
+
+    // High score
+    const isNewRecord = this.score > Storage.getHighScore();
+    if (isNewRecord) Storage.setHighScore(this.score);
+
+    // Flash rojo
+    this.cameras.main.shake(400, 0.03);
+    this.cameras.main.flash(300, 255, 0, 0);
+
+    this.time.delayedCall(600, () => {
+      this.scene.start('GameOver', {
+        score: this.score,
+        level: this.level,
+        combo: this.maxCombo,
+        coins: coinsEarned,
+        hits: this.targetsHit,
+        newRecord: isNewRecord,
+      });
+    });
+  }
+}
+
+// ============================================================
+// SCENE: GAME OVER
+// ============================================================
+class GameOverScene extends Phaser.Scene {
+  constructor() { super('GameOver'); }
+
+  init(data) { this.result = data; }
+
+  create() {
+    this.cameras.main.setBackgroundColor(COLORS.bg);
+    this.cameras.main.fadeIn(300);
+
+    const r = this.result;
+
+    // Overlay particles
+    for (let i = 0; i < 8; i++) {
+      const c = this.add.circle(
+        Phaser.Math.Between(0, W), Phaser.Math.Between(0, H),
+        Phaser.Math.Between(30, 80), COLORS.accent, 0.1
+      );
+      this.tweens.add({
+        targets: c, y: c.y - 60, alpha: 0, duration: 3000,
+        repeat: -1, ease: 'Sine.easeInOut'
+      });
+    }
+
+    if (r.newRecord) {
+      this.add.text(W/2, 80, 'NUEVO RECORD!', {
+        fontSize: '36px', fontFamily: 'Arial Black', fill: '#f5c518',
+        stroke: '#000', strokeThickness: 5
+      }).setOrigin(0.5);
+    }
+
+    this.add.text(W/2, 140, 'GAME OVER', {
+      fontSize: '52px', fontFamily: 'Arial Black', fill: '#e94560',
+      stroke: '#000', strokeThickness: 6
+    }).setOrigin(0.5);
+
+    const stats = [
+      `Puntaje: ${r.score}`,
+      `Nivel: ${r.level}`,
+      `Max Combo: x${r.combo}`,
+      `Objetivos: ${r.hits}`,
+      `Monedas: +${r.coins}`,
+      ``,
+      `Record: ${Storage.getHighScore()}`,
+      `Total monedas: ${Storage.getCoins()}`,
+    ];
+
+    this.add.text(W/2, 220, stats.join('\n'), {
+      fontSize: '22px', fontFamily: 'Arial', fill: '#fff',
+      align: 'center', lineSpacing: 10
+    }).setOrigin(0.5, 0);
+
+    // Boton reintentar
+    this.createButton(W/2, H - 200, 'REINTENTAR', 'btn', () => {
+      this.cameras.main.fadeOut(200);
+      this.time.delayedCall(250, () => this.scene.start('Game'));
+    });
+
+    // Boton menu
+    this.createButton(W/2, H - 110, 'MENU', 'btn_dark', () => {
+      this.scene.start('Menu');
+    });
+  }
+
+  createButton(x, y, label, texture, cb) {
+    const btn = this.add.image(x, y, texture).setInteractive({ useHandCursor: true });
+    this.add.text(x, y, label, {
+      fontSize: '28px', fontFamily: 'Arial Black', fill: '#fff',
+      stroke: '#000', strokeThickness: 3
+    }).setOrigin(0.5);
+    btn.on('pointerdown', () => {
+      btn.setScale(0.95);
+      this.time.delayedCall(100, cb);
+    });
+  }
+}
+
+// ============================================================
+// PHASER CONFIG
+// ============================================================
+const config = {
+  type: Phaser.AUTO,
+  width: W,
+  height: H,
+  parent: document.body,
+  backgroundColor: '#1a1a2e',
+  scale: {
+    mode: Phaser.Scale.FIT,
+    autoCenter: Phaser.Scale.CENTER_BOTH,
+  },
+  scene: [BootScene, IntroScene, MenuScene, HowToScene, ShopScene, GameScene, GameOverScene],
+  input: {
+    activePointers: 3,
+  },
+  audio: {
+    disableWebAudio: false,
+  },
+};
+
+const game = new Phaser.Game(config);
+</script>
+</body>
+</html>
